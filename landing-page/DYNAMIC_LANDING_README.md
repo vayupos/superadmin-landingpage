@@ -51,7 +51,7 @@ cd backend
 uvicorn main:app --reload --port 8000
 ```
 
-**Backend should be running at:** `http://localhost:8000`
+**Backend should be running at:** `https://api.vayupos.com`
 
 ### Step 2: Start Landing Page
 ```powershell
@@ -87,7 +87,7 @@ npm run dev
 
 ## API Integration
 
-**Endpoint:** `GET http://localhost:8000/api/landing`
+**Endpoint:** `GET https://api.vayupos.com/api/landing`
 
 **Response Structure:**
 ```json
@@ -176,7 +176,7 @@ npm run dev
 ```
 Landing Page (Port 5173)
     ↓
-    Fetches from: http://localhost:8000/api/landing
+    Fetches from: https://api.vayupos.com/api/landing
     ↓
 FastAPI Backend (Port 8000)
     ↓
@@ -192,7 +192,7 @@ Super Admin CMS (Port 5173)
 ## Troubleshooting
 
 ### Landing page shows error
-- Make sure FastAPI backend is running on port 8000
+- Make sure FastAPI backend is running at https://api.vayupos.com
 - Check `backend/storage/landing.json` exists
 - Verify CORS is properly configured in backend
 
@@ -202,7 +202,7 @@ Super Admin CMS (Port 5173)
 - Check browser console for errors
 
 ### Loading state never ends
-- Check API endpoint is accessible: http://localhost:8000/api/landing
+- Check API endpoint is accessible: https://api.vayupos.com/api/landing
 - Open browser DevTools → Network tab
 - Look for failed requests
 

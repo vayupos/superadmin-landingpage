@@ -7,6 +7,9 @@ from models.landing_schema import LandingPageContent
 from services.landing_service import LandingService, LandingServiceError
 
 
+from app.database import get_db
+from sqlalchemy.orm import Session
+
 router = APIRouter(prefix="/landing", tags=["Landing"])
 
 BASE_DIR = Path(__file__).resolve().parents[1]
@@ -42,3 +45,13 @@ async def update_landing(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(exc),
         ) from exc
+
+@router.get("/pricing")
+def get_landing_pricing(db: Session = Depends(get_db)):
+    from app.models.pricing import PricingBundle, PricingFeature
+    bundles = db.query(PricingBundle).all()
+    features = db.query(PricingFeature).all()
+    return {
+        "bundles": bundles,
+        "features": features
+    }

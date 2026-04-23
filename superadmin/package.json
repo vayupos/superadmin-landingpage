@@ -1,0 +1,10 @@
+{
+  "name": "pos-superadmin",
+  "private": true,
+  "scripts": {
+    "dev": "cd super-f && npm run dev",
+    "build": "cd super-f && npm run build",
+    "preview": "cd super-f && npm run preview",
+    "install": "cd super-f && npm install"
+  }
+}

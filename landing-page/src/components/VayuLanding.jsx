@@ -3,9 +3,7 @@ import { motion } from 'framer-motion'
 import { CreditCard, Package, FileText, Building2, Headphones, BarChart3, Shield, Settings, Menu, X, Check } from 'lucide-react'
 import emailjs from '@emailjs/browser'
 
-const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
-  ? 'http://localhost:8000'
-  : 'https://vayu-backend-o4xa.onrender.com')
+const rawApiBaseUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'https://api.vayupos.com'
 
 const API_BASE_URL = rawApiBaseUrl.replace(/\/$/, '')
 
@@ -27,6 +25,8 @@ const VayuLanding = () => {
   // State for dynamic landing data
   const [landingData, setLandingData] = useState(null)
   const [features, setFeatures] = useState([])
+  const [bundles, setBundles] = useState([])
+  const [globalHighlights, setGlobalHighlights] = useState([])
 
   // State to manage form data
   const [formData, setFormData] = useState({
@@ -37,7 +37,8 @@ const VayuLanding = () => {
     email: '',
     city: '',
     branches: '',
-    message: ''
+    message: '',
+    selected_plan: ''
   })
 
   // State to manage loading status
@@ -63,8 +64,26 @@ const VayuLanding = () => {
         console.error('Failed to fetch landing data:', error)
       }
     }
+    const fetchLandingPricing = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/landing/pricing`)
+        if (response.ok) {
+          const result = await response.json()
+          setBundles(result.bundles || [])
+          setGlobalHighlights(result.features || [])
+        }
+      } catch (error) {
+        console.error('Failed to fetch pricing bundles:', error)
+      }
+    }
     fetchLandingData()
+    fetchLandingPricing()
   }, [])
+
+  const handleGetStarted = (bundleName) => {
+    setFormData(prev => ({ ...prev, selected_plan: bundleName }));
+    scrollToSection('demo');
+  }
 
   // Handle input changes
   const handleChange = (e) => {
@@ -90,12 +109,22 @@ const VayuLanding = () => {
     setIsLoading(true)
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/demo-request`, {
+      const response = await fetch(`${API_BASE_URL}/api/contact`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(formData)
+        body: JSON.stringify({
+          name: formData.owner_name,
+          email: formData.email,
+          phone: formData.phone,
+          message: formData.message,
+          hotel_name: formData.hotel_name,
+          city: formData.city,
+          branches: formData.branches,
+          license_number: formData.license_number,
+          plan: formData.selected_plan
+        })
       })
 
       let responseBody = null
@@ -125,7 +154,8 @@ const VayuLanding = () => {
         email: '',
         city: '',
         branches: '',
-        message: ''
+        message: '',
+        selected_plan: ''
       })
     } catch (error) {
       console.error('❌ Frontend submit error:', error)
@@ -339,164 +369,108 @@ const VayuLanding = () => {
             <h2 className="text-4xl sm:text-5xl font-extrabold text-gray-900 mb-4">
               Simple, Transparent Pricing
             </h2>
-            <p className="text-xl text-gray-600 max-w-2xl mx-auto">
+            <div className="flex flex-wrap justify-center gap-4 mt-6">
+              {globalHighlights.map((gh) => (
+                <span key={gh.id} className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${gh.is_highlight ? 'bg-indigo-100 text-indigo-700 ring-2 ring-indigo-500' : 'bg-slate-100 text-slate-700'}`}>
+                  <Check size={14} className="mr-1.5" />
+                  {gh.text}
+                </span>
+              ))}
+            </div>
+            <p className="text-xl text-gray-600 max-w-2xl mx-auto mt-6">
               Choose the perfect plan for your restaurant
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
-            {/* Basic Plan */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              whileHover={{ scale: 1.05 }}
-              transition={{ duration: 0.3 }}
-              className="bg-white p-8 rounded-2xl shadow-xl border border-gray-200 hover:shadow-2xl transition duration-300"
-            >
-              <div className="mb-6">
-                <h3 className="text-2xl font-bold text-gray-900 mb-2">Basic</h3>
-                <div className="flex items-baseline mb-4">
-                  <span className="text-5xl font-extrabold text-gray-900">₹5,999</span>
-                  <span className="text-gray-600 ml-2">/month</span>
-                </div>
-                <p className="text-gray-600">Perfect for single outlet</p>
-              </div>
-              <ul className="space-y-4 mb-8">
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">1 Branch</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Basic Billing</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Inventory Management</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">GST Reports</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Email Support</span>
-                </li>
-              </ul>
-              <button
-                onClick={() => scrollToSection('demo')}
-                className="w-full bg-gray-100 text-gray-900 py-3 px-6 rounded-xl font-semibold hover:bg-gray-200 transition duration-300"
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            {bundles.length === 0 ? (
+               <p className="col-span-3 text-center text-gray-500 py-8">Loading pricing plans...</p>
+            ) : (
+              bundles.map((bundle, index) => (
+                <motion.div
+                  key={bundle.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  whileHover={{ scale: 1.05 }}
+                  transition={{ duration: 0.3, delay: index * 0.1 }}
+                  className={`bg-white p-8 rounded-2xl shadow-xl border ${bundle.discount > 0 ? 'border-indigo-200' : 'border-gray-200'} hover:shadow-2xl transition duration-300 relative`}
+                >
+                  {bundle.discount > 0 && (
+                    <div className="absolute top-0 right-8 -translate-y-1/2">
+                      <span className="bg-emerald-500 text-white px-4 py-1 rounded-full text-sm font-bold shadow-lg">
+                        SAVE ₹{bundle.discount}
+                      </span>
+                    </div>
+                  )}
+                  <div className="mb-6">
+                    <h3 className="text-2xl font-bold text-gray-900 mb-2">{bundle.name}</h3>
+                    <div className="flex items-baseline mb-4">
+                      <span className="text-5xl font-extrabold text-gray-900">₹{bundle.final_price}</span>
+                      <span className="text-gray-600 ml-2">/month</span>
+                    </div>
+                    {bundle.discount > 0 && (
+                      <p className="text-gray-500 line-through text-sm mb-2">Original: ₹{bundle.total_price}</p>
+                    )}
+                    <p className="text-gray-600">Great value for your business</p>
+                  </div>
+                  <ul className="space-y-4 mb-8">
+                    {bundle.modules.map((mod) => (
+                      <li key={mod} className="flex items-start">
+                        <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
+                        <span className="text-gray-700">{mod}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    onClick={() => handleGetStarted(bundle.name)}
+                    className={`w-full ${bundle.discount > 0 ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-gray-100 text-gray-900 hover:bg-gray-200'} py-3 px-6 rounded-xl font-semibold transition duration-300 shadow-md`}
+                  >
+                    Get Started
+                  </button>
+                </motion.div>
+              ))
+            )}
+            
+            {/* Custom Plan Option if needed */}
+            {bundles.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                whileHover={{ scale: 1.05 }}
+                transition={{ duration: 0.3, delay: bundles.length * 0.1 }}
+                className="bg-gray-900 p-8 rounded-2xl shadow-xl border border-gray-700 hover:shadow-2xl transition duration-300"
               >
-                Get Started
-              </button>
-            </motion.div>
-
-            {/* Pro Plan (Highlighted) */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              whileHover={{ scale: 1.05 }}
-              transition={{ duration: 0.3, delay: 0.1 }}
-              className="bg-gradient-to-br from-indigo-600 to-purple-600 p-8 rounded-2xl shadow-2xl transform md:scale-105 relative"
-            >
-              <div className="absolute top-0 right-8 -translate-y-1/2">
-                <span className="bg-yellow-400 text-gray-900 px-4 py-1 rounded-full text-sm font-bold">
-                  POPULAR
-                </span>
-              </div>
-              <div className="mb-6">
-                <h3 className="text-2xl font-bold text-white mb-2">Pro</h3>
-                <div className="flex items-baseline mb-4">
-                  <span className="text-5xl font-extrabold text-white">₹12,999</span>
-                  <span className="text-indigo-100 ml-2">/month</span>
+                <div className="mb-6 text-white text-center">
+                  <h3 className="text-2xl font-bold mb-2">Custom</h3>
+                  <div className="h-12 flex items-center justify-center">
+                    <span className="text-3xl font-extrabold">Connect with Sales</span>
+                  </div>
+                  <p className="text-gray-400 mt-2">Tailored for large chains</p>
                 </div>
-                <p className="text-indigo-100">For growing businesses</p>
-              </div>
-              <ul className="space-y-4 mb-8">
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-300 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-white">Up to 5 Branches</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-300 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-white">Advanced Billing</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-300 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-white">Full Inventory Control</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-300 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-white">Advanced GST Reports</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-300 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-white">Priority Support</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-300 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-white">Analytics Dashboard</span>
-                </li>
-              </ul>
-              <button
-                onClick={() => scrollToSection('demo')}
-                className="w-full bg-white text-indigo-600 py-3 px-6 rounded-xl font-semibold hover:bg-gray-100 transition duration-300 shadow-lg"
-              >
-                Get Started
-              </button>
-            </motion.div>
-
-            {/* Enterprise Plan */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              whileHover={{ scale: 1.05 }}
-              transition={{ duration: 0.3, delay: 0.2 }}
-              className="bg-white p-8 rounded-2xl shadow-xl border border-gray-200 hover:shadow-2xl transition duration-300"
-            >
-              <div className="mb-6">
-                <h3 className="text-2xl font-bold text-gray-900 mb-2">Enterprise</h3>
-                <div className="flex items-baseline mb-4">
-                  <span className="text-5xl font-extrabold text-gray-900">Custom</span>
-                </div>
-                <p className="text-gray-600">For large chains</p>
-              </div>
-              <ul className="space-y-4 mb-8">
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Unlimited Branches</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Custom Features</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">API Access</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Dedicated Support</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">Custom Integration</span>
-                </li>
-                <li className="flex items-start">
-                  <Check className="w-5 h-5 text-green-500 mr-3 mt-0.5 flex-shrink-0" />
-                  <span className="text-gray-700">On-site Training</span>
-                </li>
-              </ul>
-              <button
-                onClick={() => scrollToSection('demo')}
-                className="w-full bg-gray-100 text-gray-900 py-3 px-6 rounded-xl font-semibold hover:bg-gray-200 transition duration-300"
-              >
-                Contact Sales
-              </button>
-            </motion.div>
+                <ul className="space-y-4 mb-8 text-gray-300">
+                  <li className="flex items-start">
+                    <Check className="w-5 h-5 text-indigo-400 mr-3 mt-0.5 flex-shrink-0" />
+                    <span>Unlimited Branches</span>
+                  </li>
+                  <li className="flex items-start">
+                    <Check className="w-5 h-5 text-indigo-400 mr-3 mt-0.5 flex-shrink-0" />
+                    <span>24/7 Dedicated Manager</span>
+                  </li>
+                  <li className="flex items-start">
+                    <Check className="w-5 h-5 text-indigo-400 mr-3 mt-0.5 flex-shrink-0" />
+                    <span>Custom On-site Setup</span>
+                  </li>
+                </ul>
+                <button
+                  onClick={() => handleGetStarted('Custom')}
+                  className="w-full bg-white text-gray-900 py-3 px-6 rounded-xl font-semibold hover:bg-gray-100 transition duration-300 shadow-lg"
+                >
+                  Contact Sales
+                </button>
+              </motion.div>
+            )}
           </div>
         </div>
       </section>
@@ -629,22 +603,43 @@ const VayuLanding = () => {
                 </div>
               </div>
 
-              {/* Number of Branches */}
-              <div>
-                <label htmlFor="branches" className="block text-sm font-semibold text-gray-800 mb-2">
-                  Number of Branches <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="number"
-                  id="branches"
-                  name="branches"
-                  value={formData.branches}
-                  onChange={handleChange}
-                  required
-                  min="1"
-                  placeholder="Enter number of branches"
-                  className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
-                />
+              {/* Row 4: Plan and Branches */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <label htmlFor="selected_plan" className="block text-sm font-semibold text-gray-800 mb-2">
+                    Select Plan <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="selected_plan"
+                    name="selected_plan"
+                    value={formData.selected_plan}
+                    onChange={handleChange}
+                    required
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200 bg-white"
+                  >
+                    <option value="">-- Select a Plan --</option>
+                    {bundles.map(b => (
+                      <option key={b.id} value={b.name}>{b.name} (₹{b.final_price})</option>
+                    ))}
+                    <option value="Custom">Custom / Enterprise</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="branches" className="block text-sm font-semibold text-gray-800 mb-2">
+                    Number of Branches <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    id="branches"
+                    name="branches"
+                    value={formData.branches}
+                    onChange={handleChange}
+                    required
+                    min="1"
+                    placeholder="Enter number of branches"
+                    className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition duration-200"
+                  />
+                </div>
               </div>
 
               {/* Message */}

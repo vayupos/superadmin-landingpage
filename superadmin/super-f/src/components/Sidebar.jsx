@@ -15,7 +15,9 @@ export default function Sidebar({ sidebarOpen, setSidebarOpen }) {
     { path: '/offers', label: 'Offer Management' },
     { path: '/reports', label: 'Reports Management' },
     { path: '/leads', label: 'Leads Management' },
+    { path: '/pricing-structure', label: 'Pricing Structure' },
     { path: '/landing-cms', label: 'Landing Page CMS' },
+    { path: '/deleted-clients', label: 'Deleted Clients' },
   ];
 
   return (

@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { motion, useScroll, useSpring, useMotionValue, useTransform, useInView } from 'framer-motion'
 import { CreditCard, Package, FileText, Building2, Headphones, BarChart3, Shield, Settings, Menu, X, Check, LayoutGrid, Phone, Mail, MapPin, Link2, Instagram, Facebook, Youtube, Linkedin, Twitter, Globe, MessageCircle } from 'lucide-react'
+import { mockLandingData } from './mockLandingData'
 
 
-const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
-  ? 'http://localhost:8000'
-  : 'https://vayu-backend-o4xa.onrender.com')
+const rawApiBaseUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'https://api.vayupos.com'
 
 const API_BASE_URL = rawApiBaseUrl.replace(/\/$/, '')
 
@@ -100,10 +99,14 @@ const TiltCard = ({ children, className, initial, whileInView, viewport, transit
 const Home = () => {
   // CMS Data State
   const [landingData, setLandingData] = useState(null)
+  const [bundles, setBundles] = useState([])
+  const [globalHighlights, setGlobalHighlights] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   const [formData, setFormData] = useState({})
+  const [formErrors, setFormErrors] = useState({})
+  const [formSuccess, setFormSuccess] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
 
@@ -120,20 +123,58 @@ const Home = () => {
     setLoading(true)
     setError(null)
     try {
-      const response = await fetch(`${API_BASE_URL}/api/landing`)
-      if (!response.ok) {
-        throw new Error(`Failed to fetch landing data: ${response.status}`)
+      const [configRes, plansRes] = await Promise.all([
+        fetch(`${API_BASE_URL}/api/v1/landing/config`),
+        fetch(`${API_BASE_URL}/api/v1/landing/plans`)
+      ]);
+
+      if (!configRes.ok) throw new Error(`Config fetch failed: ${configRes.status}`);
+      if (!plansRes.ok) throw new Error(`Plans fetch failed: ${plansRes.status}`);
+
+      const configData = await configRes.json();
+      const plansData = await plansRes.json();
+      
+      if (configData.success) {
+        // Map config data to state
+        // The backend returns { site, hero, stats, about, features, offers } in data
+        const today = new Date();
+        const { features, offers, ...rest } = configData.data;
+        const safeOffers = (offers || []).filter((offer) => {
+          if (!offer?.start_date || !offer?.end_date) return false
+          const start = new Date(offer.start_date)
+          const end = new Date(offer.end_date)
+          return today >= start && today <= end
+        })
+        setLandingData({
+          ...rest,
+          features: (features || []).map(f => ({ ...f, active: f.is_active })),
+          offers: safeOffers,
+          // Add default structures if missing
+          demoForm: mockLandingData.demoForm, // Fallback for form structure if not in DB
+          footer: mockLandingData.footer // Fallback for footer
+        });
       }
-      const data = await response.json()
-      setLandingData(data)
-      const initialData = {}
-      data.demoForm.fields.forEach((field) => {
-        initialData[field.key] = ''
-      })
-      setFormData(initialData)
+
+      if (plansData.success) {
+        setBundles(plansData.data.plans || []);
+        // Map modules to string array if UI expects that
+        const formattedBundles = (plansData.data.plans || []).map(p => ({
+          ...p,
+          final_price: p.base_price_paise / 100, // UI might expect rupees
+          modules: p.modules.map(m => m.name)
+        }));
+        setBundles(formattedBundles);
+      }
+
     } catch (err) {
-      console.error('Error fetching landing data:', err)
-      setError(err.message)
+      console.warn('Backend API unavailable or error. Using fallback.', err)
+      setLandingData(mockLandingData)
+      setBundles(mockLandingData.pricing.map(p => ({
+        id: p.id,
+        name: p.name,
+        final_price: p.price,
+        modules: p.features || []
+      })))
     } finally {
       setLoading(false)
     }
@@ -151,6 +192,8 @@ const Home = () => {
   // Handle form input changes
   const handleChange = (e) => {
     const { name, value } = e.target
+    setFormErrors((prev) => ({ ...prev, [name]: '' }))
+    setFormSuccess('')
     setFormData(prevState => ({
       ...prevState,
       [name]: value
@@ -161,39 +204,21 @@ const Home = () => {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setIsSubmitting(true)
-
-    const standardKeys = [
-      'ownerName',
-      'hotelName',
-      'licenseNumber',
-      'phone',
-      'email',
-      'city',
-      'branches',
-      'message'
-    ]
-
-    const extraFields = {}
-    Object.entries(formData).forEach(([key, value]) => {
-      if (!standardKeys.includes(key)) {
-        extraFields[key] = String(value ?? '')
-      }
-    })
+    setFormErrors({})
+    setFormSuccess('')
 
     const payload = {
-      ownerName: formData.ownerName || '',
-      hotelName: formData.hotelName || '',
-      licenseNumber: formData.licenseNumber || '',
+      name: formData.ownerName || '',
+      hotel_name: formData.hotelName || '',
       phone: formData.phone || '',
       email: formData.email || '',
       city: formData.city || '',
-      branches: Number(formData.branches) || 0,
       message: formData.message || '',
-      extraFields: Object.keys(extraFields).length > 0 ? extraFields : null
+      selected_plan: formData.selected_plan || ''
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/api/demo-request`, {
+      const response = await fetch(`${API_BASE_URL}/api/v1/leads`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -201,20 +226,34 @@ const Home = () => {
         body: JSON.stringify(payload)
       })
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => null)
-        throw new Error(errorData?.message || 'Request failed')
+      const data = await response.json()
+
+      if (!response.ok || !data.success) {
+        const details = data?.detail?.details || []
+        if (Array.isArray(details) && details.length > 0) {
+          const nextErrors = {}
+          details.forEach((item) => {
+            const field = item?.loc?.[item.loc.length - 1]
+            if (field) nextErrors[field] = item?.msg || 'Invalid value'
+          })
+          setFormErrors(nextErrors)
+        }
+        throw new Error(data?.message || data?.detail?.message || 'Submission failed')
       }
 
-      alert('Demo Request Submitted Successfully!')
+      setFormSuccess('Demo request submitted successfully.')
+      // Reset form
       const resetData = {}
-      landingData.demoForm.fields.forEach((field) => {
+      mockLandingData.demoForm.fields.forEach((field) => {
         resetData[field.key] = ''
       })
       setFormData(resetData)
     } catch (error) {
       console.error('Form submission error:', error)
-      alert('Failed to submit demo request. Please try again.')
+      setFormErrors((prev) => ({
+        ...prev,
+        submit: error.message || 'Failed to submit demo request. Please try again.',
+      }))
     } finally {
       setIsSubmitting(false)
     }
@@ -492,19 +531,24 @@ const Home = () => {
             transition={{ duration: 0.6 }}
             className="text-center mb-16"
           >
-            <h2 className="text-4xl sm:text-5xl font-extrabold text-slate-900 dark:text-white mb-4 transition-colors duration-300">
-              Simple, Transparent Pricing
-            </h2>
-            <p className="text-xl text-slate-600 dark:text-slate-300 max-w-2xl mx-auto transition-colors duration-300">
+            <div className="flex flex-wrap justify-center gap-4 mt-6">
+              {globalHighlights.map((gh) => (
+                <span key={gh.id} className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-medium ${gh.is_highlight ? 'bg-indigo-100 text-indigo-700 ring-2 ring-indigo-500' : 'bg-slate-100 text-slate-700'}`}>
+                  <Check size={14} className="mr-1.5" />
+                  {gh.text}
+                </span>
+              ))}
+            </div>
+            <p className="text-xl text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mt-6 transition-colors duration-300">
               Choose the perfect plan for your restaurant
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-6xl mx-auto">
-            {landingData.pricing.map((plan, index) => {
-              const isPopular = plan.popular
-              
-              return (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
+            {bundles.length === 0 ? (
+               <p className="col-span-3 text-center text-slate-500 py-8 italic">No active pricing plans found.</p>
+            ) : (
+              bundles.map((plan, index) => (
                 <motion.div
                   key={plan.id}
                   initial={{ opacity: 0, y: 20 }}
@@ -512,58 +556,51 @@ const Home = () => {
                   viewport={{ once: true }}
                   whileHover={{ scale: 1.05 }}
                   transition={{ duration: 0.3, delay: index * 0.1 }}
-                  className={`${
-                    isPopular
-                      ? 'bg-white dark:bg-[#0e2a33] border border-slate-200 dark:border-white/10 ring-2 ring-cyan-400/40 transform md:scale-105'
-                      : 'bg-white dark:bg-[#0e2a33] border border-slate-200 dark:border-white/10'
-                  } p-8 rounded-2xl shadow-xl hover:shadow-2xl transition duration-300 relative`}
+                  className="bg-white dark:bg-[#0e2a33] border border-slate-200 dark:border-white/10 p-8 rounded-2xl shadow-xl hover:shadow-2xl transition duration-300 relative"
                 >
-                  {isPopular && (
-                    <div className="absolute top-0 right-8 -translate-y-1/2">
-                      <span className="bg-yellow-400 text-gray-900 px-4 py-1 rounded-full text-sm font-bold">
-                        POPULAR
-                      </span>
-                    </div>
-                  )}
-                  
                   <div className="mb-6">
-                    <h3 className={`text-2xl font-bold mb-2 ${isPopular ? 'text-slate-900 dark:text-white' : 'text-slate-900 dark:text-white'}`}>
+                    <h3 className="text-2xl font-bold mb-2 text-slate-900 dark:text-white">
                       {plan.name}
                     </h3>
                     <div className="flex items-baseline mb-4">
-                      <span className={`text-5xl font-extrabold ${isPopular ? 'text-slate-900 dark:text-white' : 'text-slate-900 dark:text-white'}`}>
-                        {typeof plan.price === 'number' ? <>₹<CountUp target={plan.price} /></> : plan.price}
+                      <span className="text-5xl font-extrabold text-slate-900 dark:text-white">
+                        ₹<CountUp target={plan.final_price || 0} />
                       </span>
-                      {typeof plan.price === 'number' && (
-                        <span className={`ml-2 ${isPopular ? 'text-slate-600 dark:text-cyan-100' : 'text-slate-600 dark:text-slate-300'}`}>
-                          /month
-                        </span>
-                      )}
+                      <span className="ml-2 text-slate-600 dark:text-slate-300">
+                        /month
+                      </span>
                     </div>
+                    {plan.discount > 0 && (
+                      <div className="flex flex-col gap-1 mb-4">
+                        <span className="text-sm text-slate-500 line-through">Original: ₹{plan.total_price}</span>
+                        <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Save ₹{plan.discount}</span>
+                      </div>
+                    )}
                   </div>
                   
                   <ul className="space-y-4 mb-8">
-                    {plan.features.map((featureText, featureIndex) => (
-                      <li key={featureIndex} className="flex items-start">
-                        <Check className={`w-5 h-5 mr-3 mt-0.5 flex-shrink-0 ${
-                          isPopular ? 'text-teal-500 dark:text-white' : 'text-teal-500'
-                        }`} />
-                        <span className={isPopular ? 'text-slate-700 dark:text-white' : 'text-slate-700 dark:text-slate-300'}>
-                          {featureText}
+                    {Array.isArray(plan.modules) && plan.modules.map((moduleName, modIdx) => (
+                      <li key={modIdx} className="flex items-start">
+                        <Check className="w-5 h-5 mr-3 mt-0.5 flex-shrink-0 text-teal-500" />
+                        <span className="text-slate-700 dark:text-slate-300">
+                          {moduleName}
                         </span>
                       </li>
                     ))}
                   </ul>
                   
                   <button
-                    onClick={() => scrollToSection('demo')}
+                    onClick={() => {
+                      setFormData(prev => ({ ...prev, selected_plan: plan.name }));
+                      scrollToSection('demo');
+                    }}
                     className="w-full py-3 px-6 rounded-xl font-semibold bg-gradient-to-r from-teal-500 to-cyan-400 text-white transition-all duration-300 shadow-lg hover:shadow-[0_0_18px_rgba(34,211,238,0.45)]"
                   >
-                    {typeof plan.price === 'number' ? 'Get Started' : 'Contact Sales'}
+                    Get Started
                   </button>
                 </motion.div>
-              )
-            })}
+              ))
+            )}
           </div>
         </div>
       </section>
@@ -602,6 +639,27 @@ const Home = () => {
                 viewport={{ once: true }}
                 className="grid grid-cols-1 md:grid-cols-2 gap-6"
               >
+                {/* Plan Selection Dropdown (Forced to Top) */}
+                <div className="md:col-span-2 p-1 bg-teal-50 rounded-xl mb-2">
+                  <label htmlFor="selected_plan" className="block text-sm font-bold text-teal-800 mb-2">
+                    SELECT YOUR PLAN *
+                  </label>
+                  <select
+                    id="selected_plan"
+                    name="selected_plan"
+                    value={formData.selected_plan || ''}
+                    onChange={handleChange}
+                    required
+                    className="w-full px-4 py-3 border-2 border-teal-200 rounded-lg bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 transition duration-200"
+                  >
+                    <option value="">-- Select a Pricing Plan --</option>
+                    {bundles.map(bundle => (
+                      <option key={bundle.id} value={bundle.name}>{bundle.name} (₹{bundle.final_price}/mo)</option>
+                    ))}
+                    <option value="Custom">Custom Plan (Contact Sales)</option>
+                  </select>
+                </div>
+
                 {landingData.demoForm.fields.map((field) => (
                   <motion.div variants={staggerItem} key={field.key} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
                     <label htmlFor={field.key} className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-2 transition-colors duration-300">
@@ -631,12 +689,17 @@ const Home = () => {
                         className="w-full px-4 py-3 border border-slate-200 dark:border-white/10 rounded-lg bg-white dark:bg-[#0e2a33] text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:border-transparent transition duration-200"
                       />
                     )}
-                    </motion.div>
+                    {formErrors[field.key] && (
+                      <p className="text-red-500 text-xs mt-1">{formErrors[field.key]}</p>
+                    )}
+                  </motion.div>
                 ))}
-                </motion.div>
+              </motion.div>
+              {formErrors.submit && <p className="text-red-500 text-sm">{formErrors.submit}</p>}
+              {formSuccess && <p className="text-green-600 text-sm">{formSuccess}</p>}
 
               {/* Submit Button */}
-                <motion.div whileHover={{ scale: isSubmitting ? 1 : 1.02 }} whileTap={{ scale: 0.98 }}>
+              <motion.div whileHover={{ scale: isSubmitting ? 1 : 1.02 }} whileTap={{ scale: 0.98 }}>
                   <button
                     type="submit"
                     disabled={isSubmitting}
